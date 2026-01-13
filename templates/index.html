@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Iran/US Flights Tracker</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 24px;
+        background: #0f172a;
+        color: #f8fafc;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 16px;
+      }
+      #map {
+        height: 360px;
+        margin-top: 16px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid #1e293b;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 16px;
+      }
+      th, td {
+        text-align: left;
+        padding: 10px;
+        border-bottom: 1px solid #1e293b;
+      }
+      th {
+        color: #94a3b8;
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 12px;
+        letter-spacing: 0.04em;
+      }
+      .meta {
+        color: #94a3b8;
+        font-size: 14px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #1e293b;
+        font-size: 12px;
+      }
+      .plane-icon {
+        color: #38bdf8;
+        font-size: 18px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Iranian + US Flights (Iran Airspace)</h1>
+        <div class="meta">Live list from OpenSky state vectors.</div>
+      </div>
+      <div class="meta" id="status">Loading…</div>
+    </header>
+
+    <div id="map"></div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Callsign</th>
+          <th>Operator</th>
+          <th>Origin</th>
+          <th>Destination</th>
+          <th>Altitude (ft)</th>
+          <th>Speed (km/h)</th>
+          <th>Country</th>
+        </tr>
+      </thead>
+      <tbody id="flights-body"></tbody>
+    </table>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script>
+      const statusEl = document.getElementById("status");
+      const bodyEl = document.getElementById("flights-body");
+
+      const map = L.map("map", { scrollWheelZoom: false }).setView([32.0, 53.0], 5);
+      L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+        maxZoom: 8,
+        attribution: "© OpenStreetMap © CARTO",
+      }).addTo(map);
+
+      const iranPolygon = [
+        [25.0, 44.0],
+        [25.0, 61.5],
+        [25.5, 62.7],
+        [26.7, 63.5],
+        [27.8, 63.3],
+        [29.5, 63.2],
+        [31.5, 61.9],
+        [33.5, 61.5],
+        [35.5, 60.4],
+        [37.0, 59.5],
+        [38.2, 57.8],
+        [39.0, 56.3],
+        [39.7, 55.3],
+        [40.3, 53.9],
+        [39.5, 51.0],
+        [38.8, 48.1],
+        [38.3, 45.5],
+        [37.2, 44.0],
+        [35.8, 44.2],
+        [34.0, 45.1],
+        [32.5, 47.1],
+        [31.0, 48.5],
+        [29.5, 49.5],
+        [27.8, 50.7],
+        [26.0, 52.3],
+        [25.0, 54.0],
+        [25.0, 44.0],
+      ];
+
+      L.polygon(iranPolygon, {
+        color: "#f97316",
+        weight: 2,
+        fillColor: "#f97316",
+        fillOpacity: 0.08,
+      }).addTo(map);
+
+      let markers = [];
+
+      function formatNumber(value) {
+        if (value === null || value === undefined) return "—";
+        return Math.round(value).toLocaleString();
+      }
+
+      function clearMarkers() {
+        markers.forEach((marker) => marker.remove());
+        markers = [];
+      }
+
+      function renderRows(flights) {
+        bodyEl.innerHTML = "";
+        if (!flights.length) {
+          bodyEl.innerHTML = "<tr><td colspan='7'>No flights found.</td></tr>";
+          return;
+        }
+        flights.forEach((flight) => {
+          const row = document.createElement("tr");
+          row.innerHTML = `
+            <td><span class="badge">${flight.callsign}</span></td>
+            <td>${flight.operator}</td>
+            <td>${flight.origin}</td>
+            <td>${flight.destination}</td>
+            <td>${formatNumber(flight.altitude_ft)}</td>
+            <td>${formatNumber(flight.speed_kmh)}</td>
+            <td>${flight.origin_country}</td>
+          `;
+          bodyEl.appendChild(row);
+        });
+      }
+
+      function renderMarkers(flights) {
+        clearMarkers();
+        flights.forEach((flight) => {
+          if (flight.latitude === null || flight.longitude === null) return;
+          const icon = L.divIcon({
+            className: "plane-icon",
+            html: "✈",
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+          });
+          const marker = L.marker([flight.latitude, flight.longitude], { icon }).addTo(map);
+          marker.bindPopup(
+            `<strong>${flight.callsign}</strong><br>${flight.operator}<br>${formatNumber(
+              flight.altitude_ft
+            )} ft · ${formatNumber(flight.speed_kmh)} km/h`
+          );
+          markers.push(marker);
+        });
+      }
+
+      async function loadFlights() {
+        statusEl.textContent = "Refreshing…";
+        try {
+          const response = await fetch("/api/flights");
+          const data = await response.json();
+          const flights = data.flights || [];
+          renderRows(flights);
+          renderMarkers(flights);
+          const timestamp = new Date().toLocaleTimeString();
+          statusEl.textContent = `${data.count || 0} flights · Updated ${timestamp}`;
+        } catch (error) {
+          statusEl.textContent = "Failed to load flights";
+        }
+      }
+
+      loadFlights();
+      setInterval(loadFlights, 30000);
+    </script>
+  </body>
+</html>
